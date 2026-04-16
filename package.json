@@ -1,0 +1,12 @@
+{
+  "name": "seznam-ukolu",
+  "version": "1.0.0",
+  "description": "Jednoduchý seznam úkolů",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
