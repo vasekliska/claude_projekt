@@ -177,6 +177,87 @@
       margin-top: 16px;
       text-align: right;
     }
+
+    .send-btn {
+      margin-top: 20px;
+      width: 100%;
+      padding: 10px;
+      background: #fff;
+      border: 1.5px solid #4f6ef7;
+      color: #4f6ef7;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: all .2s;
+    }
+
+    .send-btn:hover { background: #4f6ef7; color: #fff; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.4);
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: #fff;
+      border-radius: 12px;
+      padding: 28px;
+      width: 100%;
+      max-width: 400px;
+      margin: 16px;
+      box-shadow: 0 8px 32px rgba(0,0,0,.15);
+    }
+
+    .modal h2 { font-size: 1.1rem; margin-bottom: 16px; color: #1a1a2e; }
+
+    .modal input {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1.5px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 1rem;
+      outline: none;
+      margin-bottom: 12px;
+      transition: border-color .2s;
+    }
+
+    .modal input:focus { border-color: #4f6ef7; }
+
+    .modal-actions { display: flex; gap: 8px; }
+
+    .modal-actions button {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      border: none;
+      transition: background .2s;
+    }
+
+    .btn-cancel { background: #f3f4f6; color: #555; }
+    .btn-cancel:hover { background: #e5e7eb; }
+    .btn-send { background: #4f6ef7; color: #fff; }
+    .btn-send:hover { background: #3a57d4; }
+    .btn-send:disabled { background: #a5b4fc; cursor: not-allowed; }
+
+    .modal-msg {
+      font-size: .875rem;
+      margin-bottom: 10px;
+      min-height: 20px;
+      text-align: center;
+    }
+
+    .modal-msg.error { color: #ef4444; }
+    .modal-msg.success { color: #22c55e; }
   </style>
 </head>
 <body>
@@ -196,6 +277,20 @@
 
     <ul id="task-list"></ul>
     <p class="stats" id="stats"></p>
+    <button class="send-btn" id="open-modal-btn">&#9993; Odeslat seznam na email</button>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal">
+      <h2>Odeslat seznam na email</h2>
+      <input type="email" id="email-input" placeholder="vas@email.cz" />
+      <p class="modal-msg" id="modal-msg"></p>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="modal-cancel">Zrušit</button>
+        <button class="btn-send" id="modal-send">Odeslat</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -286,6 +381,62 @@
     document.getElementById('add-btn').addEventListener('click', addTask);
     document.getElementById('task-input').addEventListener('keydown', e => {
       if (e.key === 'Enter') addTask();
+    });
+
+    // Modal — odeslání emailu
+    const overlay = document.getElementById('modal-overlay');
+    const emailInput = document.getElementById('email-input');
+    const modalMsg = document.getElementById('modal-msg');
+    const sendBtn = document.getElementById('modal-send');
+
+    document.getElementById('open-modal-btn').addEventListener('click', () => {
+      emailInput.value = '';
+      modalMsg.textContent = '';
+      modalMsg.className = 'modal-msg';
+      sendBtn.disabled = false;
+      overlay.classList.add('open');
+      emailInput.focus();
+    });
+
+    document.getElementById('modal-cancel').addEventListener('click', () => {
+      overlay.classList.remove('open');
+    });
+
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) overlay.classList.remove('open');
+    });
+
+    sendBtn.addEventListener('click', async () => {
+      const email = emailInput.value.trim();
+      if (!email) {
+        modalMsg.textContent = 'Zadejte emailovou adresu.';
+        modalMsg.className = 'modal-msg error';
+        return;
+      }
+      sendBtn.disabled = true;
+      modalMsg.textContent = 'Odesílám...';
+      modalMsg.className = 'modal-msg';
+
+      const res = await fetch('/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        modalMsg.textContent = 'Email byl úspěšně odeslán!';
+        modalMsg.className = 'modal-msg success';
+        setTimeout(() => overlay.classList.remove('open'), 1800);
+      } else {
+        modalMsg.textContent = data.error || 'Chyba při odesílání.';
+        modalMsg.className = 'modal-msg error';
+        sendBtn.disabled = false;
+      }
+    });
+
+    emailInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') sendBtn.click();
     });
 
     loadTasks();

@@ -1,6 +1,8 @@
+require('dotenv').config();
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const nodemailer = require('nodemailer');
 
 const DATA_DIR = process.env.DATA_DIR || __dirname;
 const DATA_FILE = path.join(DATA_DIR, 'ukoly.json');
@@ -97,6 +99,55 @@ const server = http.createServer(async (req, res) => {
     if (tasks.length === before) return sendJSON(res, 404, { error: 'Úkol nenalezen.' });
     saveTasks(tasks);
     return sendJSON(res, 200, { ok: true });
+  }
+
+  // POST /send-email — odeslat seznam na email
+  if (req.method === 'POST' && req.url === '/send-email') {
+    const body = await parseBody(req);
+    if (!body.email || !body.email.includes('@')) {
+      return sendJSON(res, 400, { error: 'Zadejte platnou emailovou adresu.' });
+    }
+
+    const tasks = loadTasks();
+    if (tasks.length === 0) {
+      return sendJSON(res, 400, { error: 'Seznam úkolů je prázdný.' });
+    }
+
+    const done = tasks.filter(t => t.done).length;
+    const taskLines = tasks.map(t =>
+      `${t.done ? '✅' : '⬜'} ${t.text}`
+    ).join('\n');
+
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS
+      }
+    });
+
+    try {
+      await transporter.sendMail({
+        from: `"Seznam úkolů" <${process.env.EMAIL_USER}>`,
+        to: body.email,
+        subject: `Seznam úkolů (${done}/${tasks.length} splněno)`,
+        text: `Tvůj seznam úkolů:\n\n${taskLines}\n\nSplněno: ${done} z ${tasks.length}`,
+        html: `
+          <h2>Tvůj seznam úkolů</h2>
+          <p style="color:#6b7280">${done} z ${tasks.length} splněno</p>
+          <ul style="list-style:none;padding:0">
+            ${tasks.map(t => `
+              <li style="padding:6px 0;${t.done ? 'color:#9ca3af;text-decoration:line-through' : ''}">
+                ${t.done ? '✅' : '⬜'} ${t.text}
+              </li>`).join('')}
+          </ul>
+        `
+      });
+      return sendJSON(res, 200, { ok: true });
+    } catch (err) {
+      console.error('Email error:', err.message);
+      return sendJSON(res, 500, { error: 'Odeslání se nezdařilo. Zkontrolujte konfiguraci emailu.' });
+    }
   }
 
   sendJSON(res, 404, { error: 'Nenalezeno.' });
